@@ -2,21 +2,24 @@
     "tasks": [
         {
             "type": "cppbuild",
-            "label": "C/C++: gcc.exe build active file",
+            "label": "C/C++: gcc.exe build sora",
             "command": "C:\\raylib\\w64devkit\\bin\\gcc.exe",
             "args": [
                 "-fdiagnostics-color=always",
                 "-g",
-                "${file}",
+                "${workspaceFolder}\\sora.c",
+                "${workspaceFolder}\\physics.c",
+                "${workspaceFolder}\\graphics.c",
+                "${workspaceFolder}\\textures.c",
                 "-o",
-                "${fileDirname}\\${fileBasenameNoExtension}.exe",
+                "${workspaceFolder}\\sora.exe",
                 "-lraylib",
                 "-lopengl32",
                 "-lgdi32",
                 "-lwinmm"
             ],
             "options": {
-                "cwd": "${fileDirname}"
+                "cwd": "${workspaceFolder}"
             },
             "problemMatcher": [
                 "$gcc"
@@ -25,7 +28,7 @@
                 "kind": "build",
                 "isDefault": true
             },
-            "detail": "Build active C/C++ file with raylib."
+            "detail": "Build the game with raylib."
         }
     ],
     "version": "2.0.0"
