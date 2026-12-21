@@ -163,6 +163,20 @@ static bool FireBurn(probe *p, const Planet *planets, Vector2 center) {
     return p->orbiting;
 }
 
+// Auto orbit: true when this is a good moment to fire the burn by itself.
+// It waits for the closest approach (lowest, most stable orbit) unless the
+// probe is about to hit the planet, and only fires if the burn can reach orbit.
+static bool AutoOrbitReady(const probe *p, const Planet *planets, Vector2 center) {
+    if (p->nearPlanet < 0 || p->burnUsed || p->orbiting) return false;
+    if (VecLength(OrbitBurn(p, planets, center)) > BURN_POWER) return false;
+    const Planet *pl = &planets[p->nearPlanet];
+    Vector2 rel = VecSub(p->pos, PlanetPos(pl, center));
+    Vector2 vel = VecSub(p->velocity, PlanetVel(pl));
+    bool climbing = rel.x * vel.x + rel.y * vel.y >= 0.0f;   // closest approach has passed
+    bool aboutToHit = VecLength(rel) < pl->radius + 6.0f;
+    return climbing || aboutToHit;
+}
+
 // Hand brake, one STEP. Near a planet it slows the probe relative to that planet.
 static void BrakeProbe(probe *p, const Planet *planets) {
     Vector2 frame = { 0 };
@@ -604,6 +618,7 @@ int main(void) {
     bool orbitDone[PLANET_COUNT] = { false };
     char message[128] = "";
     float messageTime = 0.0f;
+    bool autoOrbit = false;     // A: fire the orbit burn automatically
 
     while (!WindowShouldClose()) {
         float dt = GetFrameTime();
@@ -614,6 +629,11 @@ int main(void) {
         bool braking = IsKeyDown(KEY_S) || IsKeyDown(KEY_DOWN);
         Vector2 pull = { 0 };
 
+        if (IsKeyPressed(KEY_A)) {
+            autoOrbit = !autoOrbit;
+            snprintf(message, sizeof(message), "Auto orbit %s", autoOrbit ? "ON" : "OFF");
+            messageTime = 1.5f;
+        }
         if (IsKeyPressed(KEY_R)) {
             ship = (probe){ .nearPlanet = -1 };
             aiming = false;
@@ -665,6 +685,13 @@ int main(void) {
             }
 
             if (braking && !ship.orbiting) BrakeProbe(&ship, planets);
+            if (autoOrbit && AutoOrbitReady(&ship, planets, center)) {
+                FireBurn(&ship, planets, center);
+                orbitDone[ship.nearPlanet] = true;
+                AddBurst(ship.pos, 40, 90.0f, ORANGE);
+                snprintf(message, sizeof(message), "Auto orbit around %s!", planets[ship.nearPlanet].name);
+                messageTime = 3.0f;
+            }
             ProbeEvent ev = StepProbe(&ship, planets, center);
             AddTrailPoint(ship.pos);
             if (ev == EV_NONE || ev == EV_ENTER) continue;
@@ -759,18 +786,20 @@ int main(void) {
             flybys += flybyDone[i];
             orbits += orbitDone[i];
         }
-        DrawPanel(12, 12, 150, inFlight ? 98 : 68);
+        DrawPanel(12, 12, 150, inFlight ? 124 : 98);
         DrawLabel(TextFormat("Flybys  %d/%d", flybys, planetCount), 26, 18, 24, WHITE);
         DrawLabel(TextFormat("Orbits  %d/%d", orbits, planetCount), 26, 46, 24, WHITE);
+        DrawLabel(autoOrbit ? "Auto orbit  ON" : "Auto orbit  OFF", 26, 76, 20, autoOrbit ? GREEN : GRAY);
         if (inFlight) {
-            DrawLabel("Brake", 26, 78, 20, LIGHTGRAY);
-            DrawRectangleRounded((Rectangle){ 76, 84, 74, 10 }, 1.0f, 6, (Color){ 60, 66, 90, 255 });
+            DrawLabel("Brake", 26, 102, 20, LIGHTGRAY);
+            DrawRectangleRounded((Rectangle){ 76, 108, 74, 10 }, 1.0f, 6, (Color){ 60, 66, 90, 255 });
             if (ship.brakeFuel > 1.0f) {
-                DrawRectangleRounded((Rectangle){ 76, 84, 74.0f * ship.brakeFuel / BRAKE_FUEL, 10 }, 1.0f, 6, ORANGE);
+                DrawRectangleRounded((Rectangle){ 76, 108, 74.0f * ship.brakeFuel / BRAKE_FUEL, 10 }, 1.0f, 6, ORANGE);
             }
         }
-        const char *help = "Hold left mouse, pull back, release to launch";
+        const char *help = "Hold left mouse, pull back, release to launch - A: auto orbit";
         if (aiming) help = "Release to launch - right click to cancel";
+        else if (inFlight && ship.nearPlanet >= 0 && !ship.burnUsed && autoOrbit) help = "Auto orbit will fire when it can - hold S: brake";
         else if (inFlight && ship.nearPlanet >= 0 && !ship.burnUsed) help = "SPACE or click on green: orbit. Do nothing: flyby. Hold S: brake";
         else if (inFlight) help = "Hold S or Down: brake - R: new probe";
         DrawPanel(12, screenHeight - 42, LabelWidth(help, 20) + 28, 30);
